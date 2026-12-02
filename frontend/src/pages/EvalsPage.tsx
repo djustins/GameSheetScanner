@@ -5,6 +5,7 @@ import { getDivisionEvaluations, listDivisions } from '../api/divisions'
 import { useWorkingDivision } from '../context/WorkingDivisionContext'
 import { divisionSeasonLabel } from '../utils/format'
 import { GRADE_TIERS } from '../utils/grades'
+import { CoachRatingsPanel } from '../components/CoachRatingsPanel'
 
 /** Only the evaluations recorded for the Working Division -- no grades carried
  * over from other seasons -- with a team filter, a grade breakdown, and who
@@ -116,6 +117,8 @@ export function EvalsPage() {
           </Accordion.Item>
         </Accordion>
       )}
+
+      <CoachRatingsPanel divisionId={workingDivisionId} />
     </Stack>
   )
 }

@@ -1441,6 +1441,94 @@ def api_division_evaluations(division_id: int, conn=Depends(get_conn), user=Depe
     return {"evaluations": evaluations, "not_evaluated": sorted(not_evaluated, key=lambda p: p["name"])}
 
 
+
+# ---------------------------------------------------------------------------
+# Coach ratings -- a no-login link texted to a division's coaches (see
+# core.get_rating_division). The /rate/{token} endpoints deliberately take no
+# auth: the long random token *is* the access, scoped to one division, and
+# an admin can regenerate or turn it off from the Evals page.
+# ---------------------------------------------------------------------------
+
+class RatingRow(BaseModel):
+    player_id: int
+    offense: str | None = None
+    defense: str | None = None
+    speed: str | None = None
+    aggression: str | None = None
+
+
+class RatingsSubmit(BaseModel):
+    ratings: list[RatingRow]
+
+
+class RatingLinkUpdate(BaseModel):
+    enabled: bool = True
+
+
+def _rating_division(conn, token: str) -> dict:
+    division = core.get_rating_division(conn, token)
+    if division is None:
+        not_found("This ratings link isn't valid any more. Ask your league admin for a new one.")
+    return division
+
+
+def _rating_team(conn, token: str, team_id: int) -> dict:
+    division = _rating_division(conn, token)
+    team = next((t for t in core.list_rating_teams(conn, division["id"]) if t["id"] == team_id), None)
+    if team is None:
+        not_found("Team not found.")
+    return team
+
+
+@app.get("/rate/{token}", tags=["ratings"])
+def api_rating_link(token: str, conn=Depends(get_conn)) -> dict:
+    division = _rating_division(conn, token)
+    return {"division": division, "teams": core.list_rating_teams(conn, division["id"])}
+
+
+@app.get("/rate/{token}/teams/{team_id}", tags=["ratings"])
+def api_rating_team(token: str, team_id: int, conn=Depends(get_conn)) -> dict:
+    team = _rating_team(conn, token, team_id)
+    return {"team": team, **core.get_team_ratings(conn, team_id)}
+
+
+@app.put("/rate/{token}/teams/{team_id}", tags=["ratings"])
+def api_submit_ratings(token: str, team_id: int, body: RatingsSubmit, conn=Depends(get_conn)) -> dict:
+    team = _rating_team(conn, token, team_id)
+    try:
+        core.submit_team_ratings(conn, team_id, [r.model_dump() for r in body.ratings])
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return {"team": team, **core.get_team_ratings(conn, team_id)}
+
+
+@app.post("/rate/{token}/teams/{team_id}/unlock", tags=["ratings"])
+def api_unlock_ratings(token: str, team_id: int, conn=Depends(get_conn)) -> dict:
+    team = _rating_team(conn, token, team_id)
+    core.unlock_team_ratings(conn, team_id)
+    return {"team": team, **core.get_team_ratings(conn, team_id)}
+
+
+@app.get("/divisions/{division_id}/rating-link", tags=["ratings"])
+def api_get_rating_link(division_id: int, conn=Depends(get_conn), user=Depends(require_admin)) -> dict:
+    return {"token": core.get_rating_token(conn, division_id)}
+
+
+@app.put("/divisions/{division_id}/rating-link", tags=["ratings"])
+def api_set_rating_link(
+    division_id: int, body: RatingLinkUpdate, conn=Depends(get_conn), user=Depends(require_admin)
+) -> dict:
+    """enabled=true makes a new link (any old one stops working); false turns it off."""
+    return {"token": core.set_rating_token(conn, division_id, body.enabled)}
+
+
+@app.get("/divisions/{division_id}/coach-ratings", tags=["ratings"])
+def api_division_coach_ratings(division_id: int, conn=Depends(get_conn), user=Depends(get_current_user)) -> dict:
+    return {
+        "ratings": core.list_division_coach_ratings(conn, division_id),
+        "teams": core.list_rating_teams(conn, division_id),
+    }
+
 @app.get("/divisions/{division_id}/teams-overview", tags=["divisions"])
 def api_teams_overview(division_id: int, conn=Depends(get_conn), user=Depends(get_current_user)) -> list[dict]:
     """The Teams page's per-team summary -- see core.teams_overview."""

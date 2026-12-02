@@ -563,3 +563,34 @@ GROUP BY game_id, side, player_number;
 -- Standings (points, W/L/OT-W/OT-L, head-to-head tiebreakers) are computed in
 -- game_sheet_core.get_standings() rather than a view, since the tiebreak
 -- chain needs pairwise comparisons a flat SQL query can't express cleanly.
+
+-- ---------------------------------------------------------------------------
+-- Coach ratings -- coaches grade their own players (A-D) on four skills from
+-- a texted, no-login link (see game_sheet_core.get_rating_division). The link
+-- is a division's rating_token: anyone holding it can pick a team in that
+-- division and rate its roster, so it's long and random, and an admin can
+-- regenerate or turn it off (NULL). Separate from evaluations, which are an
+-- admin's single grade per player with history; these are overwritten in
+-- place, one row per (player, division).
+-- ---------------------------------------------------------------------------
+ALTER TABLE divisions ADD COLUMN IF NOT EXISTS rating_token TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS divisions_rating_token ON divisions (rating_token);
+
+CREATE TABLE IF NOT EXISTS coach_ratings (
+    player_id    INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    division_id  INTEGER NOT NULL REFERENCES divisions(id) ON DELETE CASCADE,
+    team_id      INTEGER REFERENCES teams(id) ON DELETE SET NULL,
+    offense      TEXT CHECK (offense IN ('A', 'B', 'C', 'D')),
+    defense      TEXT CHECK (defense IN ('A', 'B', 'C', 'D')),
+    speed        TEXT CHECK (speed IN ('A', 'B', 'C', 'D')),
+    aggression   TEXT CHECK (aggression IN ('A', 'B', 'C', 'D')),
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (player_id, division_id)
+);
+
+-- A team's ratings are "submitted" (shown locked, with an Edit button) once
+-- its coach presses Submit; Edit clears this row until they submit again.
+CREATE TABLE IF NOT EXISTS coach_rating_submissions (
+    team_id       INTEGER PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE,
+    submitted_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);

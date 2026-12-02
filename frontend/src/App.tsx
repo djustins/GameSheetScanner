@@ -32,6 +32,7 @@ const UsagePage = lazy(() => import('./pages/UsagePage').then((m) => ({ default:
 const UserManagementPage = lazy(() =>
   import('./pages/UserManagementPage').then((m) => ({ default: m.UserManagementPage }))
 )
+const RatePlayersPage = lazy(() => import('./pages/RatePlayersPage').then((m) => ({ default: m.RatePlayersPage })))
 const GamesPage = lazy(() => import('./pages/GamesPage').then((m) => ({ default: m.GamesPage })))
 
 function PageFallback() {
@@ -49,6 +50,8 @@ function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        {/* Texted to coaches: no login, the token in the link is the access. */}
+        <Route path="/rate/:token" element={<RatePlayersPage />} />
         <Route
           element={
             <ProtectedRoute>

@@ -1819,6 +1819,7 @@ def remove_all_players_from_division(conn: PGConnection, division_id: int) -> in
         (division_id,),
     )
     conn.execute("DELETE FROM evaluations WHERE division_id = %s", (division_id,))
+    conn.execute("DELETE FROM coach_ratings WHERE division_id = %s", (division_id,))
     conn.execute("DELETE FROM player_positions WHERE division_id = %s", (division_id,))
     conn.execute("DELETE FROM player_move_notes WHERE division_id = %s", (division_id,))
     registered_ids = [r[0] for r in conn.execute(
@@ -4819,6 +4820,155 @@ def list_division_evaluations(conn: PGConnection, division_id: int) -> list[dict
             "id": r[0], "player_id": r[1], "name": full_name(r[2], r[3]), "grade": r[4],
             "created_at": r[5], "team_name": display_text(r[6]) if r[6] else None, "number": r[7],
         }
+        for r in rows
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Coach ratings (coaches grade their own players A-D on four skills from a
+# texted, no-login link -- see schema_postgres.sql's coach_ratings)
+# ---------------------------------------------------------------------------
+
+RATING_SKILLS = ("offense", "defense", "speed", "aggression")
+RATING_GRADES = ("A", "B", "C", "D")
+
+
+def get_rating_token(conn: PGConnection, division_id: int) -> str | None:
+    row = conn.execute("SELECT rating_token FROM divisions WHERE id = %s", (division_id,)).fetchone()
+    return row[0] if row else None
+
+
+def set_rating_token(conn: PGConnection, division_id: int, enabled: bool = True) -> str | None:
+    """Give this division a fresh ratings link token (replacing any old one,
+    so a previously texted link stops working), or turn the link off."""
+    token = secrets.token_urlsafe(24) if enabled else None
+    conn.execute("UPDATE divisions SET rating_token = %s WHERE id = %s", (token, division_id))
+    conn.commit()
+    return token
+
+
+def get_rating_division(conn: PGConnection, token: str) -> dict | None:
+    """The (not-deleted) division a ratings link token belongs to, or None."""
+    if not token:
+        return None
+    row = conn.execute(
+        "SELECT id, year, season, age_group, category FROM divisions "
+        "WHERE rating_token = %s AND deleted_at IS NULL",
+        (token,),
+    ).fetchone()
+    if row is None:
+        return None
+    return {"id": row[0], "year": row[1], "season": display_text(row[2]), "age_group": row[3], "category": row[4]}
+
+
+def list_rating_teams(conn: PGConnection, division_id: int) -> list[dict]:
+    """The division's teams for the ratings link's picker: name, coach
+    names, and whether that team's ratings have been submitted."""
+    coaches = list_team_coaches_for_division(conn, division_id)
+    submitted = {
+        r[0]: r[1] for r in conn.execute(
+            "SELECT s.team_id, s.submitted_at FROM coach_rating_submissions s "
+            "JOIN teams t ON t.id = s.team_id WHERE t.division_id = %s",
+            (division_id,),
+        ).fetchall()
+    }
+    return [
+        {
+            "id": t["id"], "name": t["name"],
+            "coaches": [c["name"] for c in coaches.get(t["id"], [])],
+            "submitted_at": submitted.get(t["id"]),
+        }
+        for t in list_teams(conn, division_id)
+    ]
+
+
+def get_team_ratings(conn: PGConnection, team_id: int) -> dict:
+    """One team's roster with each linked player's current ratings, plus
+    when the team's ratings were submitted (None while unlocked). Roster
+    rows not linked to a player profile can't be rated and come back with
+    player_id None."""
+    division_id = conn.execute("SELECT division_id FROM teams WHERE id = %s", (team_id,)).fetchone()[0]
+    roster = list_roster(conn, team_id)
+    ids = [r["player_id"] for r in roster if r["player_id"] is not None]
+    existing = {}
+    if ids:
+        existing = {
+            r[0]: dict(zip(RATING_SKILLS, r[1:]))
+            for r in conn.execute(
+                "SELECT player_id, offense, defense, speed, aggression FROM coach_ratings "
+                "WHERE division_id = %s AND player_id = ANY(%s)",
+                (division_id, ids),
+            ).fetchall()
+        }
+    blank = dict.fromkeys(RATING_SKILLS)
+    players = [
+        {"player_id": r["player_id"], "number": r["number"], "name": r["name"],
+         **existing.get(r["player_id"], blank)}
+        for r in roster
+    ]
+    row = conn.execute(
+        "SELECT submitted_at FROM coach_rating_submissions WHERE team_id = %s", (team_id,)
+    ).fetchone()
+    return {"players": players, "submitted_at": row[0] if row else None}
+
+
+def submit_team_ratings(conn: PGConnection, team_id: int, ratings: list[dict]):
+    """Save a team's ratings and mark them submitted (locked). Only players
+    on this team's roster are accepted; a blank skill is stored as NULL.
+    Raises ValueError for an unknown player or a grade outside A-D."""
+    division_id = conn.execute("SELECT division_id FROM teams WHERE id = %s", (team_id,)).fetchone()[0]
+    on_roster = {r["player_id"] for r in list_roster(conn, team_id) if r["player_id"] is not None}
+    rows = []
+    for r in ratings:
+        if r.get("player_id") not in on_roster:
+            raise ValueError("That player isn't on this team.")
+        values = []
+        for skill in RATING_SKILLS:
+            grade = (r.get(skill) or "").strip().upper() or None
+            if grade is not None and grade not in RATING_GRADES:
+                raise ValueError(f"{skill.title()} must be A, B, C or D.")
+            values.append(grade)
+        rows.append((r["player_id"], division_id, team_id, *values))
+    for row in rows:
+        conn.execute(
+            """INSERT INTO coach_ratings (player_id, division_id, team_id, offense, defense, speed, aggression)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)
+               ON CONFLICT (player_id, division_id) DO UPDATE SET
+                   team_id = EXCLUDED.team_id, offense = EXCLUDED.offense, defense = EXCLUDED.defense,
+                   speed = EXCLUDED.speed, aggression = EXCLUDED.aggression, updated_at = now()""",
+            row,
+        )
+    conn.execute(
+        "INSERT INTO coach_rating_submissions (team_id) VALUES (%s) "
+        "ON CONFLICT (team_id) DO UPDATE SET submitted_at = now()",
+        (team_id,),
+    )
+    conn.commit()
+
+
+def unlock_team_ratings(conn: PGConnection, team_id: int):
+    """Edit: un-submit a team's ratings so its coach can change them. The
+    saved grades stay until they submit again."""
+    conn.execute("DELETE FROM coach_rating_submissions WHERE team_id = %s", (team_id,))
+    conn.commit()
+
+
+def list_division_coach_ratings(conn: PGConnection, division_id: int) -> list[dict]:
+    """Every coach rating in this division for the admin view, by team then
+    player name. Deleted players are left out."""
+    rows = conn.execute(
+        """SELECT cr.player_id, p.first_name, p.last_name, t.name,
+                  cr.offense, cr.defense, cr.speed, cr.aggression, cr.updated_at
+           FROM coach_ratings cr
+           JOIN players p ON p.id = cr.player_id AND p.deleted_at IS NULL
+           LEFT JOIN teams t ON t.id = cr.team_id
+           WHERE cr.division_id = %s
+           ORDER BY t.name NULLS LAST, p.last_name, p.first_name""",
+        (division_id,),
+    ).fetchall()
+    return [
+        {"player_id": r[0], "name": full_name(r[1], r[2]), "team_name": display_text(r[3]) if r[3] else None,
+         **dict(zip(RATING_SKILLS, r[4:8])), "updated_at": r[8]}
         for r in rows
     ]
 

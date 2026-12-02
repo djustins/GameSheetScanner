@@ -104,7 +104,11 @@ export function RatePlayersPage() {
   const locked = team.data?.submitted_at != null
   const players = team.data?.players ?? []
   const ratable = players.filter((p) => p.player_id != null)
-  const filled = ratable.filter((p) => RATING_SKILLS.every((s) => s === 'goaltending' || draft[p.player_id!]?.[s])).length
+  // Fully rated: a goaltending grade on its own (a goalie), or all four skater skills.
+  const filled = ratable.filter((p) => {
+    const r = draft[p.player_id!]
+    return !!r?.goaltending || RATING_SKILLS.every((s) => s === 'goaltending' || r?.[s])
+  }).length
 
   const setGrade = (playerId: number, skill: RatingSkill, value: string) =>
     setDraft((d) => ({ ...d, [playerId]: { ...d[playerId], [skill]: (value || null) as Grade | null } }))

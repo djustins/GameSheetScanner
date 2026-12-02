@@ -115,7 +115,7 @@ export function CoachRatingsPanel({ divisionId }: { divisionId: number }) {
                   <Table.Td>{r.team_name ?? '—'}</Table.Td>
                   <Table.Td>{r.name}</Table.Td>
                   {RATING_SKILLS.map((s) => (
-                    <Table.Td key={s}>{r[s] ?? '—'}</Table.Td>
+                    <Table.Td key={s}>{r[s] ?? (s === 'goaltending' ? 'N/A' : '—')}</Table.Td>
                   ))}
                 </Table.Tr>
               ))}

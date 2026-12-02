@@ -22,7 +22,13 @@ const SKILL_LABELS: Record<RatingSkill, { full: string; short: string }> = {
   aggression: { full: 'Aggression', short: 'Agg' },
   goaltending: { full: 'Goaltending', short: 'Goal' },
 }
-const GRADE_OPTIONS = [{ value: '', label: '–' }, ...['A', 'B', 'C', 'D'].map((g) => ({ value: g, label: g }))]
+// Goaltending is blank for most players, so its empty value reads "N/A" (and
+// doesn't count against "fully rated"); the other skills show a dash.
+const blankLabel = (skill: RatingSkill) => (skill === 'goaltending' ? 'N/A' : '–')
+const gradeOptions = (skill: RatingSkill) => [
+  { value: '', label: blankLabel(skill) },
+  ...['A', 'B', 'C', 'D'].map((g) => ({ value: g, label: g })),
+]
 
 type Draft = Record<number, Record<RatingSkill, Grade | null>>
 
@@ -98,7 +104,7 @@ export function RatePlayersPage() {
   const locked = team.data?.submitted_at != null
   const players = team.data?.players ?? []
   const ratable = players.filter((p) => p.player_id != null)
-  const filled = ratable.filter((p) => RATING_SKILLS.every((s) => draft[p.player_id!]?.[s])).length
+  const filled = ratable.filter((p) => RATING_SKILLS.every((s) => s === 'goaltending' || draft[p.player_id!]?.[s])).length
 
   const setGrade = (playerId: number, skill: RatingSkill, value: string) =>
     setDraft((d) => ({ ...d, [playerId]: { ...d[playerId], [skill]: (value || null) as Grade | null } }))
@@ -188,11 +194,11 @@ export function RatePlayersPage() {
                         return (
                           <Table.Td key={s} ta="center" px={1}>
                             {locked || p.player_id == null ? (
-                              <Text fw={600}>{value || '–'}</Text>
+                              <Text fw={600} size={value ? undefined : 'sm'}>{value || blankLabel(s)}</Text>
                             ) : (
                               <NativeSelect
                                 aria-label={`${p.name} ${SKILL_LABELS[s].full}`}
-                                data={GRADE_OPTIONS}
+                                data={gradeOptions(s)}
                                 value={value}
                                 onChange={(e) => setGrade(p.player_id!, s, e.currentTarget.value)}
                                 size="sm"

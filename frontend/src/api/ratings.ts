@@ -1,6 +1,6 @@
 import { apiFetch } from './client'
 
-export const RATING_SKILLS = ['offense', 'defense', 'speed', 'aggression'] as const
+export const RATING_SKILLS = ['offense', 'defense', 'speed', 'aggression', 'goaltending'] as const
 export type RatingSkill = (typeof RATING_SKILLS)[number]
 export type Grade = 'A' | 'B' | 'C' | 'D'
 

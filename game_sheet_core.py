@@ -4829,7 +4829,7 @@ def list_division_evaluations(conn: PGConnection, division_id: int) -> list[dict
 # texted, no-login link -- see schema_postgres.sql's coach_ratings)
 # ---------------------------------------------------------------------------
 
-RATING_SKILLS = ("offense", "defense", "speed", "aggression")
+RATING_SKILLS = ("offense", "defense", "speed", "aggression", "goaltending")
 RATING_GRADES = ("A", "B", "C", "D")
 
 
@@ -4895,7 +4895,7 @@ def get_team_ratings(conn: PGConnection, team_id: int) -> dict:
         existing = {
             r[0]: dict(zip(RATING_SKILLS, r[1:]))
             for r in conn.execute(
-                "SELECT player_id, offense, defense, speed, aggression FROM coach_ratings "
+                "SELECT player_id, offense, defense, speed, aggression, goaltending FROM coach_ratings "
                 "WHERE division_id = %s AND player_id = ANY(%s)",
                 (division_id, ids),
             ).fetchall()
@@ -4931,11 +4931,13 @@ def submit_team_ratings(conn: PGConnection, team_id: int, ratings: list[dict]):
         rows.append((r["player_id"], division_id, team_id, *values))
     for row in rows:
         conn.execute(
-            """INSERT INTO coach_ratings (player_id, division_id, team_id, offense, defense, speed, aggression)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """INSERT INTO coach_ratings
+                   (player_id, division_id, team_id, offense, defense, speed, aggression, goaltending)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                ON CONFLICT (player_id, division_id) DO UPDATE SET
                    team_id = EXCLUDED.team_id, offense = EXCLUDED.offense, defense = EXCLUDED.defense,
-                   speed = EXCLUDED.speed, aggression = EXCLUDED.aggression, updated_at = now()""",
+                   speed = EXCLUDED.speed, aggression = EXCLUDED.aggression,
+                   goaltending = EXCLUDED.goaltending, updated_at = now()""",
             row,
         )
     conn.execute(
@@ -4958,7 +4960,7 @@ def list_division_coach_ratings(conn: PGConnection, division_id: int) -> list[di
     player name. Deleted players are left out."""
     rows = conn.execute(
         """SELECT cr.player_id, p.first_name, p.last_name, t.name,
-                  cr.offense, cr.defense, cr.speed, cr.aggression, cr.updated_at
+                  cr.offense, cr.defense, cr.speed, cr.aggression, cr.goaltending, cr.updated_at
            FROM coach_ratings cr
            JOIN players p ON p.id = cr.player_id AND p.deleted_at IS NULL
            LEFT JOIN teams t ON t.id = cr.team_id
@@ -4968,7 +4970,7 @@ def list_division_coach_ratings(conn: PGConnection, division_id: int) -> list[di
     ).fetchall()
     return [
         {"player_id": r[0], "name": full_name(r[1], r[2]), "team_name": display_text(r[3]) if r[3] else None,
-         **dict(zip(RATING_SKILLS, r[4:8])), "updated_at": r[8]}
+         **dict(zip(RATING_SKILLS, r[4:9])), "updated_at": r[9]}
         for r in rows
     ]
 

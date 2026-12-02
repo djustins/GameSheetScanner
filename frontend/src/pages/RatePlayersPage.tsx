@@ -20,6 +20,7 @@ const SKILL_LABELS: Record<RatingSkill, { full: string; short: string }> = {
   defense: { full: 'Defense', short: 'Def' },
   speed: { full: 'Speed', short: 'Spd' },
   aggression: { full: 'Aggression', short: 'Agg' },
+  goaltending: { full: 'Goaltending', short: 'Goal' },
 }
 const GRADE_OPTIONS = [{ value: '', label: '–' }, ...['A', 'B', 'C', 'D'].map((g) => ({ value: g, label: g }))]
 
@@ -29,7 +30,7 @@ function draftFrom(players: RatingPlayer[]): Draft {
   const draft: Draft = {}
   for (const p of players) {
     if (p.player_id != null) {
-      draft[p.player_id] = { offense: p.offense, defense: p.defense, speed: p.speed, aggression: p.aggression }
+      draft[p.player_id] = Object.fromEntries(RATING_SKILLS.map((s) => [s, p[s]])) as Record<RatingSkill, Grade | null>
     }
   }
   return draft
@@ -103,7 +104,7 @@ export function RatePlayersPage() {
     setDraft((d) => ({ ...d, [playerId]: { ...d[playerId], [skill]: (value || null) as Grade | null } }))
 
   return (
-    <Box px="md" py="md" maw={640} mx="auto">
+    <Box px="sm" py="md" maw={680} mx="auto">
       <Stack gap="sm">
         <div>
           <Title order={3}>Player Ratings</Title>
@@ -158,7 +159,7 @@ export function RatePlayersPage() {
                   <Table.Tr>
                     <Table.Th ta="left">Name</Table.Th>
                     {RATING_SKILLS.map((s) => (
-                      <Table.Th key={s} w={56} ta="center" px={2}>
+                      <Table.Th key={s} w={46} ta="center" px={1} fz="xs">
                         <Box component="span" hiddenFrom="sm">
                           {SKILL_LABELS[s].short}
                         </Box>
@@ -185,7 +186,7 @@ export function RatePlayersPage() {
                       {RATING_SKILLS.map((s) => {
                         const value = p.player_id != null ? (draft[p.player_id]?.[s] ?? '') : ''
                         return (
-                          <Table.Td key={s} ta="center" px={2}>
+                          <Table.Td key={s} ta="center" px={1}>
                             {locked || p.player_id == null ? (
                               <Text fw={600}>{value || '–'}</Text>
                             ) : (

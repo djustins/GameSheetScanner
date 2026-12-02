@@ -96,7 +96,7 @@ export function CoachRatingsPanel({ divisionId }: { divisionId: number }) {
       {ratings.length === 0 ? (
         <Text size="sm">No coach ratings entered yet.</Text>
       ) : (
-        <Table.ScrollContainer minWidth={520}>
+        <Table.ScrollContainer minWidth={600}>
           <Table striped highlightOnHover>
             <Table.Thead>
               <Table.Tr>
@@ -106,6 +106,7 @@ export function CoachRatingsPanel({ divisionId }: { divisionId: number }) {
                 <Table.Th>Defense</Table.Th>
                 <Table.Th>Speed</Table.Th>
                 <Table.Th>Aggression</Table.Th>
+                <Table.Th>Goaltending</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>

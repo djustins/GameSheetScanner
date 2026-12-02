@@ -54,12 +54,12 @@ def test_submit_locks_and_unlock_keeps_grades(setup):
     assert [p["name"] for p in players] == ["Ann Able", "Ben Baker"]
 
     body = client.put(url, json={"ratings": [
-        {"player_id": setup["p1"], "offense": "a", "defense": "B", "speed": "C", "aggression": "D"},
+        {"player_id": setup["p1"], "offense": "a", "defense": "B", "speed": "C", "aggression": "D", "goaltending": "b"},
         {"player_id": setup["p2"], "offense": "B"},
     ]}).json()
     assert body["submitted_at"] is not None
     ann = next(p for p in body["players"] if p["player_id"] == setup["p1"])
-    assert (ann["offense"], ann["aggression"]) == ("A", "D")
+    assert (ann["offense"], ann["aggression"], ann["goaltending"]) == ("A", "D", "B")
 
     body = client.post(f"{url}/unlock").json()
     assert body["submitted_at"] is None

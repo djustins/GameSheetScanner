@@ -1455,6 +1455,7 @@ class RatingRow(BaseModel):
     defense: str | None = None
     speed: str | None = None
     aggression: str | None = None
+    goaltending: str | None = None
 
 
 class RatingsSubmit(BaseModel):

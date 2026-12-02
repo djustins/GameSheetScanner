@@ -594,3 +594,6 @@ CREATE TABLE IF NOT EXISTS coach_rating_submissions (
     team_id       INTEGER PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE,
     submitted_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Goaltending: added after the first four skills, so it's an ALTER here.
+ALTER TABLE coach_ratings ADD COLUMN IF NOT EXISTS goaltending TEXT CHECK (goaltending IN ('A', 'B', 'C', 'D'));
